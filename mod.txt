@@ -2,7 +2,7 @@
 	"name": "TweakData Browser",
 	"description": "TweakData Browser.",
 	"author": "James",
-	"version": "1",
+	"version": "0.1",
 	"updates" : [
 		{
 			"identifier" : "TweakData-Browser",
