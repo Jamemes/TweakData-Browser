@@ -572,9 +572,9 @@ local TDB_LOCALE_DATA = {
         ["TABLE INSPECTOR"] = "ИНСПЕКТОР ТАБЛИЦЫ",
         ["VALUE INSPECTOR"] = "ИНСПЕКТОР ЗНАЧЕНИЙ",
         ["VALUE TYPE: TABLE  (USE ARROWS TO CHANGE)"] = "ТИП ЗНАЧЕНИЯ: ТАБЛИЦА  (МЕНЯЙТЕ СТРЕЛКАМИ)",
-        ["Single-click selects  |  Double-click opens"] = "Один клик — выбрать  |  Двойной клик — открыть",
+        ["Single-click selects  |  Double-click opens"] = "Один клик - выбрать  |  Двойной клик - открыть",
         ["This table is empty."] = "Эта таблица пуста.",
-        ["Select a value or table from the list.\nSingle-click a table to preview it; double-click to open it."] = "Выберите значение или таблицу из списка.\nОдин клик показывает предпросмотр; двойной — открывает таблицу.",
+        ["Select a value or table from the list.\nSingle-click a table to preview it; double-click to open it."] = "Выберите значение или таблицу из списка.\nОдин клик показывает предпросмотр; двойной - открывает таблицу.",
         ["This key will be removed (set to nil) when applied."] = "Этот ключ будет удалён (получит nil) при применении.",
         ["An empty Lua table will replace the current value."] = "Текущие значение будет заменено пустой Lua-таблицей.",
         ["Click the value, type a number, then Apply."] = "Нажмите на значение, введите число и нажмите «Применить».",
@@ -587,11 +587,11 @@ local TDB_LOCALE_DATA = {
         ["GREEN"] = "ЗЕЛЁНЫЙ",
         ["BLUE"] = "СИНИЙ",
         ["ALPHA"] = "АЛЬФА",
-        ["VECTOR3 - POSITION / COORDINATES"] = "VECTOR3 — ПОЗИЦИЯ / КООРДИНАТЫ",
-        ["ROTATION - DEGREES"] = "ПОВОРОТ — ГРАДУСЫ",
+        ["VECTOR3 - POSITION / COORDINATES"] = "VECTOR3 - ПОЗИЦИЯ / КООРДИНАТЫ",
+        ["ROTATION - DEGREES"] = "ПОВОРОТ - ГРАДУСЫ",
         ["This native type cannot be constructed safely. Choose another value type above."] = "Этот нативный тип нельзя безопасно создать. Выберите другой тип значения выше.",
         ["APPLY"] = "ПРИМЕНИТЬ",
-        ["DOUBLE-CLICK TO OPEN"] = "ДВОЙНОЙ КЛИК — ОТКРЫТЬ",
+        ["DOUBLE-CLICK TO OPEN"] = "ДВОЙНОЙ КЛИК - ОТКРЫТЬ",
         ["TweakData Browser Safety Mode"] = "Безопасный режим TweakData Browser",
         ["The previous game session ended unexpectedly while saved TweakData overrides were enabled. All saved overrides have been DISABLED as a safety measure. Your edits were kept and can be re-enabled individually in Saved Tweaks."] = "Предыдущая игровая сессия завершилась неожиданно, когда были включены переопределения TweakData. В целях безопасности все переопределения ОТКЛЮЧЕНЫ. Ваши изменения сохранены; их можно включать по отдельности в списке изменённых твиков.",
         ["OK"] = "ОК",
@@ -602,7 +602,7 @@ local TDB_LOCALE_DATA = {
         ["PITCH"] = "ТАНГАЖ",
         ["ROLL"] = "КРЕН",
         ["[OFF] "] = "[ВЫКЛ] ",
-        ["TABLE - %s entries"] = "ТАБЛИЦА — %s элементов",
+        ["TABLE - %s entries"] = "ТАБЛИЦА - %s элементов",
         ["RGBA  %.2f  %.2f  %.2f  %.2f"] = "RGBA  %.2f  %.2f  %.2f  %.2f",
         ["X %.2f   Y %.2f   Z %.2f"] = "X %.2f   Y %.2f   Z %.2f",
         ["Yaw %.1f   Pitch %.1f   Roll %.1f"] = "Рыскание %.1f   Тангаж %.1f   Крен %.1f",
@@ -1263,9 +1263,11 @@ TweakdataListGui = TweakdataListGui or class(MenuGuiComponentGeneric)
 local ROW_HEIGHT = 30
 local SAVE_FILE = (SavePath or "") .. "TweakData-Browser.json"
 local SAVED_CHANGES_CACHE = nil
-local SAVED_SAFETY_STATE = nil
-local STARTUP_SAFETY_CHECKED = false
-local RECOVERY_NOTICE_PENDING = false
+-- The save file contains exactly one safety value. It is checked and armed
+-- only when the Press Any Key title screen is entered, then remains true until
+-- a clean game exit. ReLua must not run the startup check again.
+local SAVED_SAFETY_STATE = false
+local RECOVERY_NOTICE_PENDING = rawget(_G, "__TDB_RECOVERY_NOTICE_PENDING") == true
 local LEFT_MOUSE = Idstring("0")
 local KEY_ENTER = Idstring("enter")
 local KEY_NUM_ENTER = Idstring("num enter")
@@ -1635,7 +1637,7 @@ end
 local function load_saved_changes_cache()
     if SAVED_CHANGES_CACHE then return SAVED_CHANGES_CACHE end
     SAVED_CHANGES_CACHE = {}
-    SAVED_SAFETY_STATE = { crash_pending = false, crash_notice_pending = false }
+    SAVED_SAFETY_STATE = false
 
     if not json or not json.decode then return SAVED_CHANGES_CACHE end
     local file = io.open(SAVE_FILE, "r")
@@ -1648,8 +1650,18 @@ local function load_saved_changes_cache()
         if ok and type(decoded) == "table" then
             if decoded.schema == 2 and type(decoded.changes) == "table" then
                 SAVED_CHANGES_CACHE = decoded.changes
-                if type(decoded.safety) == "table" then SAVED_SAFETY_STATE = decoded.safety end
-                RECOVERY_NOTICE_PENDING = SAVED_SAFETY_STATE.crash_notice_pending == true
+                if type(decoded.safety) == "boolean" then
+                    SAVED_SAFETY_STATE = decoded.safety
+                elseif type(decoded.safety) == "table" then
+                    -- One-time migration from older builds. Only the old
+                    -- crash_pending value represents an unclean session;
+                    -- crash_notice_pending is kept in memory until displayed.
+                    SAVED_SAFETY_STATE = decoded.safety.crash_pending == true
+                    if decoded.safety.crash_notice_pending == true then
+                        RECOVERY_NOTICE_PENDING = true
+                        rawset(_G, "__TDB_RECOVERY_NOTICE_PENDING", true)
+                    end
+                end
             else
                 -- Import the flat 2.0 format used by earlier maintenance builds.
                 SAVED_CHANGES_CACHE = decoded
@@ -1666,7 +1678,7 @@ end
 local function write_saved_changes_cache(changes)
     if not json or not json.encode then return false end
     changes = changes or load_saved_changes_cache()
-    SAVED_SAFETY_STATE = SAVED_SAFETY_STATE or { crash_pending = false, crash_notice_pending = false }
+    SAVED_SAFETY_STATE = SAVED_SAFETY_STATE == true
     local payload = {
         schema = 2,
         changes = changes,
@@ -1688,21 +1700,31 @@ local function write_saved_changes_cache(changes)
     return true
 end
 
-local function has_enabled_changes(changes)
-    for _, entry in pairs(changes or {}) do
-        if type(entry) == "table" and entry.enabled ~= false then return true end
-    end
-    return false
+local function set_safety_state(value)
+    local changes = load_saved_changes_cache()
+    SAVED_SAFETY_STATE = value == true
+    write_saved_changes_cache(changes)
+end
+
+local function set_recovery_notice_pending(value)
+    RECOVERY_NOTICE_PENDING = value == true
+    rawset(_G, "__TDB_RECOVERY_NOTICE_PENDING", RECOVERY_NOTICE_PENDING)
+end
+
+local function is_recovery_notice_pending()
+    -- Read the shared runtime marker so ReLua-wrapped callbacks do not keep
+    -- using a stale local value from the previous script load.
+    return rawget(_G, "__TDB_RECOVERY_NOTICE_PENDING") == true
 end
 
 local function save_clean_shutdown()
-    local changes = load_saved_changes_cache()
-    if SAVED_SAFETY_STATE then
-        SAVED_SAFETY_STATE.crash_pending = false
-        SAVED_SAFETY_STATE.last_exit_clean = true
-        write_saved_changes_cache(changes)
-    end
+    -- A normal quit must clear the only persisted safety flag.
+    set_safety_state(false)
 end
+
+-- Wrappers survive ReLua, so point them at the newest script-local functions
+-- instead of letting them retain stale save caches from an earlier Lua load.
+rawset(_G, "__TDB_SAVE_CLEAN_SHUTDOWN", save_clean_shutdown)
 
 local function install_clean_shutdown_hooks()
     local function wrap_method(owner, name)
@@ -1711,7 +1733,8 @@ local function install_clean_shutdown_hooks()
         if owner[marker] then return end
         local original = owner[name]
         owner[name] = function(self, ...)
-            save_clean_shutdown()
+            local save_callback = rawget(_G, "__TDB_SAVE_CLEAN_SHUTDOWN")
+            if type(save_callback) == "function" then save_callback() end
             return original(self, ...)
         end
         owner[marker] = true
@@ -1726,37 +1749,9 @@ local function install_clean_shutdown_hooks()
     end
 end
 
-local function prepare_crash_guard(changes)
-    load_saved_changes_cache()
-    if not STARTUP_SAFETY_CHECKED then
-        STARTUP_SAFETY_CHECKED = true
-        if SAVED_SAFETY_STATE and SAVED_SAFETY_STATE.crash_pending then
-            -- The previous run did not pass through a normal quit callback.
-            -- Disable all overrides before applying anything on this launch.
-            for _, entry in pairs(changes or {}) do
-                if type(entry) == "table" then entry.enabled = false end
-            end
-            SAVED_SAFETY_STATE.crash_pending = false
-            SAVED_SAFETY_STATE.crash_notice_pending = true
-            SAVED_SAFETY_STATE.last_exit_clean = false
-            RECOVERY_NOTICE_PENDING = true
-            write_saved_changes_cache(changes)
-            log("[TweakData Browser] Safety recovery: all saved overrides disabled after an unclean exit.")
-        end
-    end
-
-    if has_enabled_changes(changes) then
-        SAVED_SAFETY_STATE.crash_pending = true
-        SAVED_SAFETY_STATE.last_exit_clean = false
-        write_saved_changes_cache(changes)
-        install_clean_shutdown_hooks()
-    end
-end
-
 local function apply_saved_changes_to_tweak_data()
     if not tweak_data then return false end
     local changes = load_saved_changes_cache()
-    prepare_crash_guard(changes)
     local migrated = false
 
     for _, entry in pairs(changes) do
@@ -1793,16 +1788,48 @@ local function apply_saved_changes_to_tweak_data()
     return true
 end
 
+-- This is deliberately the only place where the persisted safety value is
+-- inspected. It is invoked from MenuTitlescreenState:at_enter, i.e. when the
+-- Press Any Key screen is entered, never during gameplay or state transitions.
+local function run_startup_safety_check()
+    if not tweak_data then return false end
+
+    if rawget(_G, "__TDB_STARTUP_SAFETY_CHECKED") == true then
+        -- ReLua may reload this file in an already-running game. Reapply
+        -- current saved overrides if needed, but never inspect safety again.
+        install_clean_shutdown_hooks()
+        return apply_saved_changes_to_tweak_data()
+    end
+
+    rawset(_G, "__TDB_STARTUP_SAFETY_CHECKED", true)
+    local changes = load_saved_changes_cache()
+
+    if SAVED_SAFETY_STATE == true then
+        -- safety=true at the title screen means the previous game did not
+        -- reach a clean quit. Disable every saved override and queue a notice.
+        for _, entry in pairs(changes or {}) do
+            if type(entry) == "table" then entry.enabled = false end
+        end
+        set_recovery_notice_pending(true)
+        log("[TweakData Browser] Safety recovery: previous session ended without a clean exit; saved overrides disabled.")
+    end
+
+    -- Arm this run at the title screen. From here until a clean quit, a crash
+    -- leaves safety=true in the save file.
+    SAVED_SAFETY_STATE = true
+    write_saved_changes_cache(changes)
+    install_clean_shutdown_hooks()
+
+    return apply_saved_changes_to_tweak_data()
+end
+
 function TweakdataListGui:_load_changes()
     self._changes = load_saved_changes_cache()
 end
 
 function TweakdataListGui:_save_changes()
     self:_load_changes()
-    SAVED_SAFETY_STATE = SAVED_SAFETY_STATE or { crash_pending = false, crash_notice_pending = false }
-    SAVED_SAFETY_STATE.crash_pending = has_enabled_changes(self._changes)
-    SAVED_SAFETY_STATE.last_exit_clean = false
-    if SAVED_SAFETY_STATE.crash_pending then install_clean_shutdown_hooks() end
+    -- Do not modify the session safety marker when saving browser edits.
     if not write_saved_changes_cache(self._changes) then
         self._save_status = "Save failed"
         self:_update_status_text()
@@ -4037,20 +4064,50 @@ function TweakdataListGui:mouse_wheel_down(x, y)
     end
 end
 
--- Apply stored overrides as soon as this hook file loads. The menu is not
--- required to be opened for saved values to take effect on a fresh game launch.
-if not apply_saved_changes_to_tweak_data() and Hooks then
-    Hooks:Add("MenuManagerInitialize", "TweakDataBrowser_StartupApply", function()
-        apply_saved_changes_to_tweak_data()
-    end)
+-- Hook the actual Press Any Key screen. The class may be loaded before or
+-- after this menumanager hook, so install immediately and after PostRequire.
+rawset(_G, "__TDB_RUN_STARTUP_SAFETY_CHECK", run_startup_safety_check)
+
+local function install_title_screen_safety_hook()
+    local title_class = rawget(_G, "MenuTitlescreenState")
+    if type(title_class) ~= "table" or type(title_class.at_enter) ~= "function" then
+        return false
+    end
+    if title_class._tdb_startup_safety_wrapped then return true end
+
+    local original_at_enter = title_class.at_enter
+    title_class.at_enter = function(self, ...)
+        -- Run before the title screen finishes entering so recovered TweakData
+        -- is ready before the user proceeds past Press Any Key.
+        local startup_check = rawget(_G, "__TDB_RUN_STARTUP_SAFETY_CHECK")
+        if type(startup_check) == "function" then
+            local ok, err = pcall(startup_check)
+            if not ok then
+                log("[TweakData Browser] Startup safety check failed: " .. tostring(err))
+            end
+        end
+        return original_at_enter(self, ...)
+    end
+    title_class._tdb_startup_safety_wrapped = true
+    return true
 end
 
-Hooks:Add("MenuManagerInitialize", "TweakDataBrowser_CrashGuardHooks", function()
+install_clean_shutdown_hooks()
+install_title_screen_safety_hook()
+
+Hooks:Add("PostRequireScript", "TweakDataBrowser_TitleScreenSafetyHook", function(script_name)
+    if type(script_name) == "string" and script_name:find("lib/states/menutitlescreenstate", 1, true) then
+        install_title_screen_safety_hook()
+    end
+end)
+
+Hooks:Add("MenuManagerInitialize", "TweakDataBrowser_StartupSafetyHooks", function()
     install_clean_shutdown_hooks()
+    install_title_screen_safety_hook()
 end)
 
 local function show_recovery_warning()
-    if not RECOVERY_NOTICE_PENDING then return end
+    if not is_recovery_notice_pending() then return end
     local dialog_shown = false
     local function display()
         if managers and managers.system_menu and managers.system_menu.show then
@@ -4069,19 +4126,20 @@ local function show_recovery_warning()
     end
     local ok = pcall(display)
     if ok and dialog_shown then
-        RECOVERY_NOTICE_PENDING = false
-        if SAVED_SAFETY_STATE then
-            SAVED_SAFETY_STATE.crash_notice_pending = false
-            write_saved_changes_cache(load_saved_changes_cache())
-        end
+        set_recovery_notice_pending(false)
+        -- The current run is now acknowledged and armed for future crashes.
+        set_safety_state(true)
     elseif not ok then
         log("[TweakData Browser] Could not display crash recovery dialog; will retry on next menu open.")
     end
 end
 
+rawset(_G, "__TDB_SHOW_RECOVERY_WARNING", show_recovery_warning)
+
 Hooks:Add("MenuManagerOnOpenMenu", "TweakDataBrowser_ShowCrashRecovery", function(menu_manager, menu_name)
-    if RECOVERY_NOTICE_PENDING and (menu_name == "menu_main" or menu_name == "menu_pause") then
-        show_recovery_warning()
+    if is_recovery_notice_pending() and (menu_name == "menu_main" or menu_name == "menu_pause") then
+        local show_callback = rawget(_G, "__TDB_SHOW_RECOVERY_WARNING")
+        if type(show_callback) == "function" then show_callback() end
     end
 end)
 
