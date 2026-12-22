@@ -4,5 +4,11 @@
         "version": "1",
         "patchnotes_url": "https://github.com/Jamemes/TweakData-Browser/commits/main",
         "download_url": "https://github.com/Jamemes/TweakData-Browser/archive/refs/heads/main.zip"
+    },
+    {
+        "ident": "TweakData-Browser-2",
+        "version": "2.0",
+        "patchnotes_url": "https://github.com/Jamemes/TweakData-Browser/commits/vibecoded",
+        "download_url": "https://github.com/Jamemes/TweakData-Browser/archive/refs/heads/vibecoded.zip"
     }
 ]
