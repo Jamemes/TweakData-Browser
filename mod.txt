@@ -1,17 +1,20 @@
 {
-	"name": "TweakData Browser",
-	"description": "TweakData Browser.",
-	"author": "James",
-	"version": "1",
-	"updates" : [
-		{
-			"identifier" : "TweakData-Browser",
-			"host": {
-				"meta": "https://raw.githubusercontent.com/Jamemes/TweakData-Browser/meta/meta.json"
-			}
-		}
-	],
-	"hooks": [
-		{"hook_id": "lib/managers/menumanager", "script_path": "menumanager.lua"}
-	]
+    "name": "TweakData Browser",
+    "description": "TweakData Browser 2.0: type conversion with safety confirmation, deduplicated persistent overrides, batch enable/disable, incremental global TweakData search, keyboard navigation and table inspection.",
+    "author": "James",
+    "version": "2.0",
+    "updates": [
+        {
+            "identifier": "TweakData-Browser",
+            "host": {
+                "meta": "https://raw.githubusercontent.com/Jamemes/TweakData-Browser/meta/meta.json"
+            }
+        }
+    ],
+    "hooks": [
+        {
+            "hook_id": "lib/managers/menumanager",
+            "script_path": "menumanager.lua"
+        }
+    ]
 }
